@@ -8,18 +8,39 @@
       if (payload.alerts && payload.alerts.length) {
         console.info(PAGE, "alerts", payload.alerts.length);
       }
-      return items;
+      return { items: items, kit: payload.a_gate_kit || [] };
     });
   }
+  function kitPill(value) {
+    var span = document.createElement("span");
+    span.className = "pill";
+    span.textContent = value ? "齐套" : "未齐套";
+    if (value) {
+      span.style.background = "#d8f3e3";
+      span.style.color = "#2d6a4f";
+    } else {
+      span.style.background = "#fde8e8";
+      span.style.color = "#b33a3a";
+    }
+    return span;
+  }
   function render() {
-    loadRows().then(function (items) {
+    loadRows().then(function (payload) {
       UI.renderTable("data-table", [
         { key: 'wo_no', label: '工单号' },
         { key: 'ship_name', label: '船名' },
         { key: 'trade', label: '工种' },
         { key: 'status', label: '状态' },
         { key: 'scope_text', label: '作业范围' },
-      ], items);
+      ], payload.items);
+      UI.renderTable("a-gate-table", [
+        { key: 'ship_name', label: '船名' },
+        { key: 'defect_code', label: '缺陷码' },
+        { key: 'location', label: '位置' },
+        { key: 'wo_count', label: '工单数' },
+        { key: 'wo_nos', label: '工单号' },
+        { key: 'kit_complete', label: '齐套灯', render: kitPill },
+      ], payload.kit);
     }).catch(function (err) {
       UI.flash(err.message || "加载失败", true);
     });

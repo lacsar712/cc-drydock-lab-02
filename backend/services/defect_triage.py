@@ -11,17 +11,38 @@ VALID_GRADES = {"A", "B", "C", "D"}
 
 
 def list_defects(ship_id: int | None = None) -> list[dict[str, Any]]:
+    """缺陷列表：单列齐套灯，A级无工单不得混同已闭环.
+
+    `kit_light` 只反映该缺陷的齐套工单状态（齐套/未齐套/非A级），
+    与缺陷状态 `status` 分栏，避免把「已确认」误读成「已齐套」。
+    """
     with connect() as conn:
         sql = """
         SELECT d.*, s.ship_name,
-               r.zone_code AS linked_zone, r.verdict AS reading_verdict
+               r.zone_code AS linked_zone, r.verdict AS reading_verdict,
+               (SELECT COUNT(*) FROM repair_work_orders w
+                 WHERE w.defect_id = d.id AND w.ship_id = d.ship_id) AS wo_count,
+               (SELECT COUNT(*) FROM repair_work_orders w
+                 WHERE w.defect_id = d.id AND w.ship_id = d.ship_id
+                   AND w.status = '已关闭') AS wo_closed_count
         FROM defect_grades d
         JOIN ships s ON s.id = d.ship_id
         LEFT JOIN thickness_readings r ON r.id = d.linked_reading_id
         """
         if ship_id:
-            return fetch_all(conn, sql + " WHERE d.ship_id = ? ORDER BY d.graded_at DESC", (ship_id,))
-        return fetch_all(conn, sql + " ORDER BY d.graded_at DESC")
+            rows = fetch_all(conn, sql + " WHERE d.ship_id = ? ORDER BY d.graded_at DESC", (ship_id,))
+        else:
+            rows = fetch_all(conn, sql + " ORDER BY d.graded_at DESC")
+        for row in rows:
+            wo_count = int(row.get("wo_count") or 0)
+            closed = int(row.get("wo_closed_count") or 0)
+            if row.get("grade") != "A":
+                row["kit_light"] = "非A级"
+            elif wo_count > 0 and closed == wo_count:
+                row["kit_light"] = "齐套"
+            else:
+                row["kit_light"] = "未齐套"
+        return rows
 
 
 def grade_defect(payload: dict[str, Any], actor: str) -> dict[str, Any]:

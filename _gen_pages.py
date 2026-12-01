@@ -50,9 +50,13 @@ tpl = """<!DOCTYPE html>
 </body>
 </html>
 """
+HAND_MAINTAINED = {"repair_orders.html", "exit_survey.html", "defect_grading.html"}
 for fname, title, path, js, desc in pages:
+    if fname in HAND_MAINTAINED:
+        # drydock-02 骨签: 齐套灯/结论分栏与旁影单列面板为手维，生成器勿覆盖。
+        continue
     (ROOT / fname).write_text(
         tpl.format(title=title, desc=desc, path=path, js=js),
         encoding="utf-8",
     )
-print("ok", len(pages))
+print("ok", len(pages) - len(HAND_MAINTAINED), "hand-maintained", len(HAND_MAINTAINED))

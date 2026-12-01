@@ -9,12 +9,13 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from auth import audit_actor, require_write
+from services.a_gate import list_gate_seals, list_gate_shadows
 from services.defect_triage import confirm_defect, grade_defect, list_defects
 from services.detention_box import list_vault_items, place_in_vault, release_vault_item
 from services.dock_intake import advance_application, create_application, list_applications
-from services.exit_survey import complete_survey, create_survey, list_surveys
+from services.exit_survey import complete_survey, create_survey, list_surveys, survey_reconciliation
 from services.hull_thickness import list_readings, record_reading, thickness_alert_board
-from services.repair_ticket import close_work_order, list_work_orders, open_work_order
+from services.repair_ticket import a_grade_kit_board, close_work_order, list_work_orders, open_work_order
 from services.seaworth_cert import create_draft, issue_formal_from_draft, list_certificates
 from services.ship_registry import create_ship, get_ship, list_ships, ship_summary, update_ship_status
 
@@ -138,7 +139,12 @@ async def defects_confirm(request: Request) -> JSONResponse:
 async def workorders_list(request: Request) -> JSONResponse:
     ship_id = request.query_params.get("ship_id")
     sid = int(ship_id) if ship_id else None
-    return JSONResponse({"items": list_work_orders(sid)})
+    return JSONResponse(
+        {
+            "items": list_work_orders(sid),
+            "a_gate_kit": a_grade_kit_board(sid),
+        }
+    )
 
 
 async def workorders_create(request: Request) -> JSONResponse:
@@ -146,7 +152,10 @@ async def workorders_create(request: Request) -> JSONResponse:
     if denied:
         return denied
     payload = await _parse_json(request)
-    row = open_work_order(payload, audit_actor(request))
+    try:
+        row = open_work_order(payload, audit_actor(request))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"ok": True, "item": row}, status_code=201)
 
 
@@ -214,7 +223,16 @@ async def vault_release(request: Request) -> JSONResponse:
 async def survey_list(request: Request) -> JSONResponse:
     ship_id = request.query_params.get("ship_id")
     sid = int(ship_id) if ship_id else None
-    return JSONResponse({"items": list_surveys(sid)})
+    return JSONResponse(
+        {
+            "items": list_surveys(sid),
+            # 正式贯验集合（唯一权威读集）
+            "gate_seals": list_gate_seals(sid),
+            # 旁影单列（非权威审计，不参与绿灯）
+            "shadows": list_gate_shadows(sid),
+            "reconciliation": survey_reconciliation(sid),
+        }
+    )
 
 
 async def survey_create(request: Request) -> JSONResponse:
@@ -222,7 +240,10 @@ async def survey_create(request: Request) -> JSONResponse:
     if denied:
         return denied
     payload = await _parse_json(request)
-    row = create_survey(payload, audit_actor(request))
+    try:
+        row = create_survey(payload, audit_actor(request))
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
     return JSONResponse({"ok": True, "item": row}, status_code=201)
 
 
@@ -243,6 +264,9 @@ async def dashboard(request: Request) -> JSONResponse:
         {
             "ship_status_breakdown": ship_summary(),
             "thickness_alerts": thickness_alert_board(),
+            # 总览只读正式贯验集合，旁影不计入
+            "gate_seals": list_gate_seals(),
+            "gate_shadow_count": len(list_gate_shadows()),
         }
     )
 

@@ -308,10 +308,15 @@ def main() -> None:
     CSS_PATH.parent.mkdir(parents=True, exist_ok=True)
     CSS_PATH.write_text(BASE_CSS + extra_css_blocks(), encoding="utf-8")
     JS_DIR.mkdir(parents=True, exist_ok=True)
+    # drydock-02 骨签: A级工单贯验闸 — 以下两页为手维正式贯验链/齐套看板，
+    # 生成器的通用表格会冲掉齐套灯与结论分栏，故显式跳过。
+    HAND_MAINTAINED = {"exit_survey.js", "repair_orders.js", "defect_grading.js"}
     for name, spec in PAGE_SPECS.items():
+        if name in HAND_MAINTAINED:
+            continue
         (JS_DIR / name).write_text(js_page(name, spec), encoding="utf-8")
     print("css", len(CSS_PATH.read_text(encoding="utf-8").splitlines()))
-    print("js pages", len(PAGE_SPECS))
+    print("js pages", len(PAGE_SPECS) - len(HAND_MAINTAINED), "hand-maintained", len(HAND_MAINTAINED))
 
 
 if __name__ == "__main__":

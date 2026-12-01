@@ -17,7 +17,8 @@
         { key: 'defect_code', label: '缺陷码' },
         { key: 'ship_name', label: '船名' },
         { key: 'grade', label: '分级' },
-        { key: 'status', label: '状态' },
+        { key: 'status', label: '缺陷状态' },
+        { key: 'kit_light', label: '齐套灯（单列）' },
         { key: 'location', label: '位置' },
       ], items);
     }).catch(function (err) {

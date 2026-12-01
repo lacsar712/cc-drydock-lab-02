@@ -119,6 +119,51 @@ CREATE TABLE IF NOT EXISTS audit_log (
     detail TEXT,
     created_at TEXT NOT NULL
 );
+
+-- drydock-02 骨签: A级工单贯验闸 · 坞检快照表（正式贯验链唯一权威落点）
+-- 齐套灯 kit_complete 与结论 verdict 分栏存储；一经封存拒绝回刷。
+CREATE TABLE IF NOT EXISTS a_gate_seals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ship_id INTEGER NOT NULL REFERENCES ships(id),
+    survey_id INTEGER NOT NULL UNIQUE REFERENCES exit_surveys(id),
+    kit_complete INTEGER NOT NULL,
+    verdict TEXT NOT NULL,
+    checklist_json TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    seal_kind TEXT NOT NULL DEFAULT 'official',
+    sealed_by TEXT NOT NULL,
+    sealed_at TEXT NOT NULL
+);
+
+-- 旁影链：缺工单硬闯影的非权威审计账，单列存放，永不进入正式读集/总览。
+CREATE TABLE IF NOT EXISTS a_gate_shadows (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ship_id INTEGER NOT NULL REFERENCES ships(id),
+    survey_id INTEGER REFERENCES exit_surveys(id),
+    shadow_kind TEXT NOT NULL DEFAULT '缺工单硬闯影',
+    grade TEXT,
+    defect_id INTEGER REFERENCES defect_grades(id),
+    fingerprint TEXT NOT NULL,
+    detail TEXT NOT NULL,
+    is_authoritative INTEGER NOT NULL DEFAULT 0,
+    recorded_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_a_gate_seals_ship ON a_gate_seals(ship_id, survey_id);
+CREATE INDEX IF NOT EXISTS idx_a_gate_shadows_ship ON a_gate_shadows(ship_id, survey_id);
+
+-- 拒回刷：先手闸印一经封存，任何 UPDATE/DELETE 均中止事务。
+CREATE TRIGGER IF NOT EXISTS a_gate_seals_block_update
+BEFORE UPDATE ON a_gate_seals
+BEGIN
+    SELECT RAISE(ABORT, 'A级工单贯验闸印已封存，禁止回刷');
+END;
+
+CREATE TRIGGER IF NOT EXISTS a_gate_seals_block_delete
+BEFORE DELETE ON a_gate_seals
+BEGIN
+    SELECT RAISE(ABORT, 'A级工单贯验闸印已封存，禁止回刷');
+END;
 """
 
 
@@ -133,14 +178,18 @@ def row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
 @contextmanager
 def connect() -> Iterator[sqlite3.Connection]:
     ensure_data_dir()
-    conn = sqlite3.connect(str(DB_PATH))
+    conn = sqlite3.connect(str(DB_PATH), timeout=10, isolation_level=None)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 10000")
+    conn.execute("BEGIN IMMEDIATE")
     try:
         yield conn
-        conn.commit()
+        if conn.in_transaction:
+            conn.execute("COMMIT")
     except Exception:
-        conn.rollback()
+        if conn.in_transaction:
+            conn.execute("ROLLBACK")
         raise
     finally:
         conn.close()

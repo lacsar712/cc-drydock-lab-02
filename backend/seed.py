@@ -98,6 +98,7 @@ def seed_data() -> None:
         defects = [
             (ship_ids[0], "DEF-HULL-01", "球鼻艏左舷", "B", "局部减薄需补强", reading_ids[0], "已确认"),
             (ship_ids[2], "DEF-HULL-09", "双层底中游", "C", "底板低于最小板厚", reading_ids[2], "待复核"),
+            (ship_ids[1], "DEF-A-018", "货舱围壁", "A", "A级结构裂纹，待齐套工单闭环", None, "已确认"),
         ]
         defect_ids: list[int] = []
         for ship_id, code, loc, grade, desc, link, status in defects:
@@ -219,6 +220,25 @@ def seed_data() -> None:
                 ship_ids[0],
                 "EX-2026-077",
                 '{"hull_repair": true, "thickness_ok": false, "cert_ready": false}',
+                "待贯验",
+                None,
+                None,
+                "未放行",
+            ),
+        )
+        # 远航十八的贯验单：现场建单时未跑 A 级齐套闸，故为「待贯验」。
+        # 绝不能预置「通过/已放行」，否则等于把无工单硬闯写进正式读集。
+        execute(
+            conn,
+            """
+            INSERT INTO exit_surveys
+            (ship_id, survey_no, checklist_json, result, surveyed_by, surveyed_at, gate_clearance)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                ship_ids[1],
+                "EX-2026-051",
+                '{"a_gate_kit": false, "hull_repair": false, "thickness_ok": true, "cert_ready": false}',
                 "待贯验",
                 None,
                 None,
